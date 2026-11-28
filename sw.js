@@ -4,7 +4,7 @@
 // and holds it as "waiting". The app shows an "Update ready" banner on the setup screen
 // (never during a game). Tapping it switches over straight away. Otherwise the new
 // version takes over the next time the app is fully closed and reopened.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `speed-clock-${VERSION}`;
 const FILES = [
   './',
