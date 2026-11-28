@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Speed Clock</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ============ SETUP SCREEN ============ -->
+  <main id="setup" class="screen setup">
+    <header class="setup-header">
+      <h1>Speed Clock</h1>
+      <p class="sub">Phase timer for Gundam TCG speed games</p>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Phases</h2>
+        <span class="hint">each turn · 0:00 = skip</span>
+      </div>
+      <ol id="phase-list" class="phase-list"></ol>
+      <button id="add-phase" class="btn ghost" type="button">+ Add phase</button>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Players</h2>
+        <span class="hint">top player sits opposite</span>
+      </div>
+      <div id="player-list" class="player-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Presets</h2></div>
+      <div id="preset-list" class="preset-list"></div>
+      <form id="preset-form" class="preset-form">
+        <input id="preset-name" type="text" maxlength="24" placeholder="Name this setup" autocomplete="off">
+        <button class="btn ghost" type="submit">Save</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Options</h2></div>
+      <label class="opt-row"><span>Sound</span><input type="checkbox" id="opt-sound" class="switch"></label>
+      <label class="opt-row"><span>Vibration</span><input type="checkbox" id="opt-vibrate" class="switch"></label>
+      <div class="opt-row">
+        <span>Low-time warning</span>
+        <div class="stepper small" id="warn-stepper">
+          <button type="button" class="step" data-delta="-5" aria-label="Less">−</button>
+          <output id="warn-value">10s</output>
+          <button type="button" class="step" data-delta="5" aria-label="More">+</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="go-bar">
+      <p id="go-error" class="go-error" hidden>Give at least one phase some time.</p>
+      <button id="go" class="btn go" type="button">GO</button>
+    </div>
+  </main>
+
+  <!-- ============ CLOCK SCREEN ============ -->
+  <main id="clock" class="screen clock" hidden>
+    <div class="half top" data-player="1">
+      <div class="half-inner">
+        <div class="h-player"></div>
+        <div class="h-phase"></div>
+        <div class="h-time"></div>
+        <div class="h-dots"></div>
+        <div class="h-hint"></div>
+      </div>
+      <div class="h-paused">Paused<small>tap to resume</small></div>
+    </div>
+
+    <div class="strip">
+      <button type="button" class="strip-btn" id="btn-exit" aria-label="Exit">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <button type="button" class="strip-btn" id="btn-undo" aria-label="Undo">
+        <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>
+      </button>
+      <div class="turn" id="turn-label">Turn 1</div>
+      <button type="button" class="strip-btn" id="btn-pause" aria-label="Pause">
+        <svg class="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>
+      </button>
+      <button type="button" class="strip-btn" id="btn-reset" aria-label="Restart">
+        <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/></svg>
+      </button>
+    </div>
+
+    <div class="half bottom" data-player="0">
+      <div class="half-inner">
+        <div class="h-player"></div>
+        <div class="h-phase"></div>
+        <div class="h-time"></div>
+        <div class="h-dots"></div>
+        <div class="h-hint"></div>
+      </div>
+      <div class="h-paused">Paused<small>tap to resume</small></div>
+    </div>
+
+  </main>
+
+  <!-- ============ CONFIRM DIALOG ============ -->
+  <div id="confirm" class="confirm" hidden>
+    <div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="confirm-msg">
+      <p id="confirm-msg"></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn ghost" id="confirm-no">Cancel</button>
+        <button type="button" class="btn danger" id="confirm-yes">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
