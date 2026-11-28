@@ -421,3 +421,18 @@ input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: -1p
 
 .sum-bar { display: grid; gap: 8px; }
 .sum-bar .btn.ghost { border-style: solid; color: var(--text); width: 100%; }
+
+/* ---------- Update banner ---------- */
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px 12px 12px 14px;
+  margin-bottom: 14px;
+}
+.update-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.update-text span { color: var(--muted); font-size: .85rem; }
+.update-banner .btn { background: var(--accent); color: #fff; flex: none; }

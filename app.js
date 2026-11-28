@@ -1118,7 +1118,60 @@
   // ---------------------------------------------------------------------------
   renderSetup();
 
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  setupUpdates();
+
+  // ---------------------------------------------------------------------------
+  // Offline + updates
+  // ---------------------------------------------------------------------------
+  function setupUpdates() {
+    const sw = navigator.serviceWorker;
+    const secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!sw || !secure) return;
+
+    const banner = $('#update-banner');
+    const button = $('#update-btn');
+    let reg = null;
+    let waiting = null;
+    let userAskedToUpdate = false;
+
+    // The banner lives on the setup screen, so it can never interrupt a game.
+    const offer = worker => {
+      if (!worker || !sw.controller) return; // first install: nothing to update from
+      waiting = worker;
+      banner.hidden = false;
+    };
+
+    const watch = r => {
+      reg = r;
+      if (r.waiting) offer(r.waiting);
+      r.addEventListener('updatefound', () => {
+        const w = r.installing;
+        if (!w) return;
+        w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
+      });
+    };
+
+    button.addEventListener('click', () => {
+      if (!waiting) { location.reload(); return; }
+      userAskedToUpdate = true;
+      button.disabled = true;
+      button.textContent = 'Updating…';
+      waiting.postMessage({ type: 'SKIP_WAITING' });
+      setTimeout(() => location.reload(), 4000); // fallback if the switch-over event never arrives
+    });
+
+    let reloading = false;
+    sw.addEventListener('controllerchange', () => {
+      if (!userAskedToUpdate || reloading) return;
+      reloading = true;
+      location.reload();
+    });
+
+    // Android usually resumes the app instead of relaunching it, so check for updates on resume too.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && reg && !match) reg.update().catch(() => {});
+    });
+
+    window.addEventListener('load', () => sw.register('sw.js').then(watch).catch(() => {}));
   }
 })();

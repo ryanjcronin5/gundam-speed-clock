@@ -45,7 +45,11 @@ It then opens full-screen from your home screen and works without internet.
 
 ## Updating
 
-The app is cached for offline use. After changing any file, bump `VERSION` in [sw.js](sw.js) (e.g. `v1` → `v2`) so installed copies pick up the new version. Open the app twice and the update kicks in.
+The app is cached for offline use. After changing any file, bump `VERSION` in [sw.js](sw.js) (e.g. `v3` → `v4`) and push. Installed copies then update like this:
+
+1. When the app is opened or brought back from the background, it checks for a new version and downloads it quietly. This needs internet.
+2. An **"Update ready"** banner appears on the setup screen. It never shows during a game. Tap **Update** to switch over straight away.
+3. If you ignore the banner, the new version takes over the next time the app is fully closed (swiped away) and reopened.
 
 ## Files
 
