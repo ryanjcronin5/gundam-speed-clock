@@ -1,6 +1,6 @@
 {
   "name": "Gundam Speed Clock",
-  "short_name": "Gundam Speed Clock",
+  "short_name": "Gundam Clock",
   "description": "Two-player phase timer for Gundam TCG speed games.",
   "id": "./",
   "start_url": "./",
