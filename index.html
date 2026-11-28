@@ -47,6 +47,29 @@
     </section>
 
     <section class="card">
+      <div class="card-head">
+        <h2>Match</h2>
+        <span class="hint">games &amp; time limit</span>
+      </div>
+      <div class="opt-row">
+        <span>Best of</span>
+        <div class="segmented" id="bestof" role="group" aria-label="Best of">
+          <button type="button" data-bestof="1">1</button>
+          <button type="button" data-bestof="3">3</button>
+          <button type="button" data-bestof="5">5</button>
+        </div>
+      </div>
+      <div class="opt-row">
+        <span>Match time limit</span>
+        <div class="stepper small" id="limit-stepper">
+          <button type="button" class="step" data-delta="-5" aria-label="Less">−</button>
+          <output id="limit-value">Off</output>
+          <button type="button" class="step" data-delta="5" aria-label="More">+</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
       <div class="card-head"><h2>Options</h2></div>
       <label class="opt-row"><span>Sound</span><input type="checkbox" id="opt-sound" class="switch"></label>
       <label class="opt-row"><span>Vibration</span><input type="checkbox" id="opt-vibrate" class="switch"></label>
@@ -86,13 +109,16 @@
       <button type="button" class="strip-btn" id="btn-undo" aria-label="Undo">
         <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>
       </button>
-      <div class="turn" id="turn-label">Turn 1</div>
+      <div class="strip-info">
+        <div class="turn" id="turn-label">Round 1</div>
+        <div class="match-info" id="match-info" hidden></div>
+      </div>
       <button type="button" class="strip-btn" id="btn-pause" aria-label="Pause">
         <svg class="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
         <svg class="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>
       </button>
-      <button type="button" class="strip-btn" id="btn-reset" aria-label="Restart">
-        <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/></svg>
+      <button type="button" class="strip-btn" id="btn-finish" aria-label="End game">
+        <svg viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4.5L17 13H5"/></svg>
       </button>
     </div>
 
@@ -108,6 +134,50 @@
     </div>
 
   </main>
+
+  <!-- ============ SUMMARY SCREEN ============ -->
+  <main id="summary" class="screen summary" hidden>
+    <header class="sum-header">
+      <p class="sum-kicker" id="sum-kicker"></p>
+      <h1 id="sum-title"></h1>
+      <p class="sum-score" id="sum-score"></p>
+      <p class="sum-clock" id="sum-clock"></p>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 id="sum-stats-title">This game</h2>
+        <span class="hint" id="sum-meta"></span>
+      </div>
+      <table class="stats" id="sum-stats"></table>
+    </section>
+
+    <section class="card" id="sum-games-card">
+      <div class="card-head"><h2>Games</h2></div>
+      <ol class="games-list" id="sum-games"></ol>
+    </section>
+
+    <div class="go-bar sum-bar">
+      <button id="sum-next" class="btn go" type="button">Next game</button>
+      <button id="sum-done" class="btn ghost" type="button">Back to setup</button>
+    </div>
+  </main>
+
+  <!-- ============ RESULT DIALOG ============ -->
+  <div id="result" class="confirm" hidden>
+    <div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="result-msg">
+      <p id="result-msg">Who won?</p>
+      <div class="result-wins">
+        <button type="button" class="btn win" data-win="0">Player 1</button>
+        <button type="button" class="btn win" data-win="1">Player 2</button>
+      </div>
+      <button type="button" class="btn ghost full" data-win="draw">Draw</button>
+      <div class="result-more">
+        <button type="button" class="btn link" data-win="restart">Restart this game</button>
+        <button type="button" class="btn link" data-win="cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ============ CONFIRM DIALOG ============ -->
   <div id="confirm" class="confirm" hidden>

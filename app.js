@@ -11,6 +11,7 @@
   const MAX_PHASES = 8;
   const MAX_SECONDS = 99 * 60 + 59;
   const STEP_SECONDS = 5;
+  const MAX_MATCH_MINUTES = 180;
   const TAP_LOCK_MS = 400;      // ignore taps right after a tap (stops double-taps skipping a phase)
   const TIMEOUT_LOCK_MS = 700;  // ignore taps right after an auto-advance
   const NOTICE_MS = 1800;
@@ -28,6 +29,8 @@
     sound: true,
     vibrate: true,
     warnAt: 10,
+    bestOf: 1,
+    matchLimit: 0, // minutes, 0 = off
   };
 
   const BUILTIN_PRESETS = [
@@ -42,6 +45,7 @@
   const $ = sel => document.querySelector(sel);
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
   const clampSec = n => clamp(Math.round(Number(n) || 0), 0, MAX_SECONDS);
+  const pad2 = n => String(n).padStart(2, '0');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const store = {
@@ -54,10 +58,18 @@
   };
 
   function fmtSec(sec) {
-    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    return Math.floor(sec / 60) + ':' + pad2(sec % 60);
   }
 
-  /** Clock display: m:ss, or s.t (tenths) under 10 seconds. */
+  /** Durations for stats / match clock: m:ss or h:mm:ss. */
+  function fmtDur(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return h ? `${h}:${pad2(m)}:${pad2(s % 60)}` : `${m}:${pad2(s % 60)}`;
+  }
+
+  /** Phase clock display: m:ss, or s.t (tenths) under 10 seconds. */
   function fmtClock(ms) {
     ms = Math.max(0, ms);
     const tenths = Math.ceil(ms / 100);
@@ -102,11 +114,14 @@
     if (typeof s.sound === 'boolean') d.sound = s.sound;
     if (typeof s.vibrate === 'boolean') d.vibrate = s.vibrate;
     if (Number.isFinite(s.warnAt)) d.warnAt = clamp(Math.round(s.warnAt), 0, 60);
+    if ([1, 3, 5].includes(s.bestOf)) d.bestOf = s.bestOf;
+    if (Number.isFinite(s.matchLimit)) d.matchLimit = clamp(Math.round(s.matchLimit), 0, MAX_MATCH_MINUTES);
     return d;
   }
 
   const phaseLabel = (p, i) => p.name.trim() || `Phase ${i + 1}`;
   const playerLabel = i => settings.players[i].name.trim() || `Player ${i + 1}`;
+  const playerColor = i => COLORS[settings.players[i].color];
 
   // ---------------------------------------------------------------------------
   // State
@@ -122,12 +137,16 @@
   const els = {
     setup: $('#setup'),
     clock: $('#clock'),
+    summary: $('#summary'),
     phaseList: $('#phase-list'),
     addPhase: $('#add-phase'),
     playerList: $('#player-list'),
     presetList: $('#preset-list'),
     presetForm: $('#preset-form'),
     presetName: $('#preset-name'),
+    bestOf: $('#bestof'),
+    limitStepper: $('#limit-stepper'),
+    limitValue: $('#limit-value'),
     optSound: $('#opt-sound'),
     optVibrate: $('#opt-vibrate'),
     warnStepper: $('#warn-stepper'),
@@ -135,14 +154,29 @@
     go: $('#go'),
     goError: $('#go-error'),
     turnLabel: $('#turn-label'),
+    matchInfo: $('#match-info'),
     btnExit: $('#btn-exit'),
     btnUndo: $('#btn-undo'),
     btnPause: $('#btn-pause'),
-    btnReset: $('#btn-reset'),
+    btnFinish: $('#btn-finish'),
     confirm: $('#confirm'),
     confirmMsg: $('#confirm-msg'),
     confirmYes: $('#confirm-yes'),
     confirmNo: $('#confirm-no'),
+    result: $('#result'),
+    resultMsg: $('#result-msg'),
+    resultWins: [...document.querySelectorAll('#result .btn.win')],
+    sumKicker: $('#sum-kicker'),
+    sumTitle: $('#sum-title'),
+    sumScore: $('#sum-score'),
+    sumClock: $('#sum-clock'),
+    sumStatsTitle: $('#sum-stats-title'),
+    sumMeta: $('#sum-meta'),
+    sumStats: $('#sum-stats'),
+    sumGamesCard: $('#sum-games-card'),
+    sumGames: $('#sum-games'),
+    sumNext: $('#sum-next'),
+    sumDone: $('#sum-done'),
   };
 
   const halves = [0, 1].map(i => {
@@ -156,6 +190,8 @@
       hint: root.querySelector('.h-hint'),
     };
   });
+
+  const dialogOpen = () => !els.confirm.hidden || !els.result.hidden;
 
   // ---------------------------------------------------------------------------
   // Hold-to-repeat for +/- buttons
@@ -250,6 +286,9 @@
     els.optSound.checked = settings.sound;
     els.optVibrate.checked = settings.vibrate;
     els.warnValue.textContent = settings.warnAt ? `${settings.warnAt}s` : 'Off';
+    els.limitValue.textContent = settings.matchLimit ? `${settings.matchLimit} min` : 'Off';
+    els.bestOf.querySelectorAll('[data-bestof]').forEach(b =>
+      b.setAttribute('aria-pressed', String(+b.dataset.bestof === settings.bestOf)));
   }
 
   function validate() {
@@ -380,7 +419,19 @@
     setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 900);
   }
 
-  // Options
+  // Match + options
+  els.bestOf.addEventListener('click', e => {
+    const b = e.target.closest('[data-bestof]');
+    if (!b) return;
+    settings.bestOf = +b.dataset.bestof;
+    saveSettings();
+    renderOptions();
+  });
+  bindRepeat(els.limitStepper, '.step', btn => {
+    settings.matchLimit = clamp(settings.matchLimit + +btn.dataset.delta, 0, MAX_MATCH_MINUTES);
+    saveSettings();
+    renderOptions();
+  });
   els.optSound.addEventListener('change', () => { settings.sound = els.optSound.checked; saveSettings(); });
   els.optVibrate.addEventListener('change', () => { settings.vibrate = els.optVibrate.checked; saveSettings(); });
   bindRepeat(els.warnStepper, '.step', btn => {
@@ -390,7 +441,7 @@
   });
 
   // ---------------------------------------------------------------------------
-  // Confirm dialog
+  // Dialogs
   // ---------------------------------------------------------------------------
   let confirmResolve = null;
   function confirmDialog(msg, okLabel = 'OK') {
@@ -409,6 +460,34 @@
   els.confirmYes.addEventListener('click', () => closeConfirm(true));
   els.confirmNo.addEventListener('click', () => closeConfirm(false));
   els.confirm.addEventListener('click', e => { if (e.target === els.confirm) closeConfirm(false); });
+
+  /** Asks who won. Resolves to 0, 1, 'draw', 'restart' or 'cancel'. */
+  let resultResolve = null;
+  function resultDialog() {
+    if (resultResolve) resultResolve('cancel');
+    els.resultMsg.textContent = isMatch() ? `Who won game ${match.games.length + 1}?` : 'Who won?';
+    els.resultWins.forEach((b, i) => {
+      b.textContent = playerLabel(i);
+      b.style.background = playerColor(i);
+    });
+    els.result.hidden = false;
+    return new Promise(res => { resultResolve = res; });
+  }
+  function closeResult(value) {
+    els.result.hidden = true;
+    const r = resultResolve;
+    resultResolve = null;
+    if (r) r(value);
+  }
+  els.result.addEventListener('click', e => {
+    const b = e.target.closest('[data-win]');
+    if (b) {
+      const v = b.dataset.win;
+      closeResult(v === '0' || v === '1' ? +v : v);
+    } else if (e.target === els.result) {
+      closeResult('cancel');
+    }
+  });
 
   // ---------------------------------------------------------------------------
   // Sound, vibration, wake lock
@@ -442,6 +521,8 @@
     warn: () => { tone(880, 0.12); tone(880, 0.12, { delay: 0.18 }); },
     tick: () => tone(660, 0.06, { vol: 0.14 }),
     timeout: () => { tone(330, 0.35, { type: 'square', vol: 0.12 }); tone(247, 0.45, { type: 'square', vol: 0.12, delay: 0.3 }); },
+    matchTime: () => [0, 0.25, 0.5].forEach(d => tone(988, 0.18, { type: 'square', vol: 0.12, delay: d })),
+    gameOver: () => { tone(523, 0.12); tone(659, 0.12, { delay: 0.12 }); tone(784, 0.25, { delay: 0.24 }); },
   };
   function vibrate(pattern) {
     if (settings.vibrate && navigator.vibrate) {
@@ -480,21 +561,79 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Match (a series of games, with an optional overall time limit)
+  // ---------------------------------------------------------------------------
+  let match = null;
+
+  function newMatch() {
+    match = {
+      bestOf: settings.bestOf,
+      limitMs: settings.matchLimit * 60000,
+      wins: [0, 0],
+      games: [],
+      startedAt: null,     // match clock starts when the first player of game 1 is picked
+      pausedTotal: 0,
+      pausedSince: null,
+      timeUpAlerted: false,
+    };
+  }
+
+  const isMatch = () => !!match && match.bestOf > 1;
+  const winsNeeded = () => Math.ceil(match.bestOf / 2);
+  const matchWinner = () => (isMatch() ? match.wins.findIndex(w => w >= winsNeeded()) : -1);
+
+  function matchElapsed(now = performance.now()) {
+    if (!match || match.startedAt === null) return 0;
+    const pausedNow = match.pausedSince !== null ? now - match.pausedSince : 0;
+    return now - match.startedAt - match.pausedTotal - pausedNow;
+  }
+
+  /** The match clock stops only while the game is paused; it keeps running between games. */
+  function matchPause(on, now = performance.now()) {
+    if (!match || match.startedAt === null) return;
+    if (on && match.pausedSince === null) match.pausedSince = now;
+    else if (!on && match.pausedSince !== null) {
+      match.pausedTotal += now - match.pausedSince;
+      match.pausedSince = null;
+    }
+  }
+
+  function checkMatchTime(now) {
+    if (!match || !match.limitMs || match.timeUpAlerted || match.startedAt === null) return;
+    if (matchElapsed(now) >= match.limitMs) {
+      match.timeUpAlerted = true;
+      sfx.matchTime();
+      vibrate([400, 150, 400]);
+    }
+  }
+
+  /** "42:10" while time remains, "Time +1:12" in overtime, '' when there is no limit. */
+  function matchClockText(now) {
+    if (!match || !match.limitMs) return '';
+    const left = match.limitMs - matchElapsed(now);
+    return left > 0 ? fmtDur(Math.ceil(left / 1000) * 1000) : `Time +${fmtDur(-left)}`;
+  }
+  const matchOvertime = now => !!match && !!match.limitMs && matchElapsed(now) >= match.limitMs;
+
+  // ---------------------------------------------------------------------------
   // Game
   // ---------------------------------------------------------------------------
   let game = null;
   let rafId = 0;
+  let summaryTimer = 0;
 
   function newGame() {
     const phases = settings.phases
-      .filter(p => p.seconds > 0)
-      .map((p, i) => ({ name: phaseLabel(p, settings.phases.indexOf(p)), ms: p.seconds * 1000, i }));
+      .map((p, i) => ({ name: phaseLabel(p, i), ms: p.seconds * 1000 }))
+      .filter(p => p.ms > 0);
     game = {
       phases,
       active: null,        // null = choosing who goes first
+      first: null,         // who went first (rounds tick over when it's their turn again)
       phaseIdx: 0,
       remaining: phases[0].ms,
       turn: 1,
+      round: 1,
       paused: false,
       history: [],
       lastTick: performance.now(),
@@ -502,11 +641,23 @@
       warned: false,
       lastTickSec: null,
       notice: null,        // { player, text, until }
+      stats: {
+        used: [0, 0],      // ms each player's clock ran
+        turns: [[], []],   // completed turn lengths (ms) per player
+        timeouts: [0, 0],  // phases that ran out per player
+        curTurnMs: 0,
+      },
     };
   }
 
   const snapshot = () => ({
-    active: game.active, phaseIdx: game.phaseIdx, remaining: game.remaining, turn: game.turn,
+    active: game.active,
+    first: game.first,
+    phaseIdx: game.phaseIdx,
+    remaining: game.remaining,
+    turn: game.turn,
+    round: game.round,
+    stats: structuredClone(game.stats),
   });
 
   function warnMs() { return settings.warnAt * 1000; }
@@ -515,36 +666,48 @@
     return warnMs() > 0 && game.phases[game.phaseIdx].ms > warnMs();
   }
 
-  function startClock() {
+  function showScreen(name) {
+    ['setup', 'clock', 'summary'].forEach(n => { els[n].hidden = n !== name; });
+    document.body.style.overflow = name === 'clock' ? 'hidden' : '';
+    if (name !== 'summary') clearInterval(summaryTimer);
+    window.scrollTo(0, 0);
+  }
+
+  function startMatch() {
     if (!validate()) return;
     initAudio();
-    newGame();
-    els.setup.hidden = true;
-    els.clock.hidden = false;
-    document.body.style.overflow = 'hidden';
-    applyPlayerColors();
+    newMatch();
     history.pushState({ clock: true }, '');
     enterFullscreen();
     requestWakeLock();
+    startGame();
+  }
+
+  function startGame() {
+    newGame();
+    matchPause(false);
+    els.clock.classList.remove('paused');
+    showScreen('clock');
+    applyPlayerColors();
     cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(loop);
     render();
   }
 
-  function stopClock() {
+  function leaveToSetup() {
     cancelAnimationFrame(rafId);
+    clearInterval(summaryTimer);
     game = null;
-    els.clock.hidden = true;
+    match = null;
     els.clock.classList.remove('paused');
-    els.setup.hidden = false;
-    document.body.style.overflow = '';
+    showScreen('setup');
     releaseWakeLock();
     exitFullscreen();
     if (history.state && history.state.clock) history.back();
   }
 
   function applyPlayerColors() {
-    halves.forEach((h, i) => h.root.style.setProperty('--pc', COLORS[settings.players[i].color]));
+    halves.forEach((h, i) => h.root.style.setProperty('--pc', playerColor(i)));
   }
 
   /** Move to the next phase, or pass the turn after the last phase. */
@@ -552,14 +715,20 @@
     const now = performance.now();
     const finished = game.phases[game.phaseIdx];
     const prevPlayer = game.active;
+    const st = game.stats;
     let passed = false;
+
+    if (fromTimeout) st.timeouts[prevPlayer]++;
 
     if (game.phaseIdx < game.phases.length - 1) {
       game.phaseIdx++;
     } else {
+      st.turns[prevPlayer].push(st.curTurnMs);
+      st.curTurnMs = 0;
       game.active = 1 - game.active;
       game.phaseIdx = 0;
       game.turn++;
+      if (game.active === game.first) game.round++;
       passed = true;
     }
     game.remaining = game.phases[game.phaseIdx].ms;
@@ -574,12 +743,11 @@
         text: passed ? `${playerLabel(prevPlayer)} ran out of time` : `${finished.name} timed out`,
         until: now + NOTICE_MS,
       };
-      flashHalf(game.active);
     } else {
       game.notice = null;
       if (passed) { sfx.pass(); vibrate([30, 40, 30]); } else { sfx.tap(); vibrate(25); }
-      flashHalf(game.active);
     }
+    flashHalf(game.active);
   }
 
   function flashHalf(i) {
@@ -590,7 +758,7 @@
   }
 
   function onHalfTap(player) {
-    if (!game || !els.confirm.hidden) return;
+    if (!game || dialogOpen()) return;
     const now = performance.now();
     initAudio();
     requestWakeLock();
@@ -606,8 +774,11 @@
     if (game.active === null) {
       game.history.push(snapshot());
       game.active = player;
+      game.first = player;
+      game.round = 1;
       game.lastTick = now;
       game.lockUntil = now + TAP_LOCK_MS;
+      if (match.startedAt === null) match.startedAt = now;
       sfx.pass();
       vibrate(40);
       flashHalf(player);
@@ -638,11 +809,12 @@
   }
 
   function setPaused(paused) {
-    if (!game) return;
-    if (game.paused === paused) return;
-    if (!paused) game.lastTick = performance.now();
-    else update(performance.now());
+    if (!game || game.paused === paused) return;
+    const now = performance.now();
+    if (paused) update(now);
+    else game.lastTick = now;
     game.paused = paused;
+    matchPause(paused, now);
     els.clock.classList.toggle('paused', paused);
     els.btnPause.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
     render();
@@ -651,7 +823,10 @@
   /** Advance the clock to `now`, auto-advancing through any timed-out phases. */
   function update(now) {
     if (game.active !== null && !game.paused) {
-      game.remaining -= now - game.lastTick;
+      const dt = now - game.lastTick;
+      game.stats.used[game.active] += dt;
+      game.stats.curTurnMs += dt;
+      game.remaining -= dt;
       let guard = 0;
       while (game.remaining <= 0 && guard++ < 500) {
         const overflow = -game.remaining;
@@ -672,13 +847,37 @@
       }
     }
     game.lastTick = now;
+    checkMatchTime(now);
   }
 
-  function loop(now) {
+  function loop() {
     if (!game) return;
     update(performance.now());
     render();
     rafId = requestAnimationFrame(loop);
+  }
+
+  /** winner: 0, 1 or null for a draw. */
+  function finishGame(winner) {
+    const now = performance.now();
+    const st = game.stats;
+    if (game.active !== null && st.curTurnMs > 0) st.turns[game.active].push(st.curTurnMs);
+    const record = {
+      n: match.games.length + 1,
+      winner,
+      rounds: game.first === null ? 0 : game.round,
+      stats: st,
+    };
+    match.games.push(record);
+    if (winner !== null) match.wins[winner]++;
+
+    cancelAnimationFrame(rafId);
+    game = null;
+    els.clock.classList.remove('paused');
+    matchPause(false, now);
+    sfx.gameOver();
+    vibrate([60, 60, 60]);
+    showSummary(record);
   }
 
   // ---------------------------------------------------------------------------
@@ -734,9 +933,113 @@
       }
     });
 
-    setText(els.turnLabel, choosing ? 'Who goes first?' : `Turn ${game.turn}`);
+    setText(els.turnLabel, choosing ? 'Who goes first?' : `Round ${game.round}`);
+
+    const info = [];
+    if (isMatch()) info.push(`Game ${match.games.length + 1} · ${match.wins[0]}–${match.wins[1]}`);
+    const mc = matchClockText(now);
+    if (mc) info.push(mc);
+    setText(els.matchInfo, info.join(' · '));
+    els.matchInfo.hidden = info.length === 0;
+    setClass(els.matchInfo, 'over', matchOvertime(now));
+
     els.btnUndo.disabled = game.history.length === 0;
   }
+
+  // ---------------------------------------------------------------------------
+  // Summary screen
+  // ---------------------------------------------------------------------------
+  const sum = a => a.reduce((x, y) => x + y, 0);
+
+  function showSummary(record) {
+    showScreen('summary');
+    renderSummary(record);
+    const tick = () => {
+      const now = performance.now();
+      checkMatchTime(now);
+      renderSummaryClock(now);
+    };
+    tick();
+    clearInterval(summaryTimer);
+    summaryTimer = setInterval(tick, 250);
+  }
+
+  function renderSummaryClock(now) {
+    if (!match || !match.limitMs) { setText(els.sumClock, ''); return; }
+    const over = matchOvertime(now);
+    setText(els.sumClock, over ? `Match time over · ${matchClockText(now)}` : `Match time left ${matchClockText(now)}`);
+    setClass(els.sumClock, 'over', over);
+  }
+
+  function renderSummary(record) {
+    const mw = matchWinner();
+    const st = record.stats;
+
+    if (isMatch()) {
+      els.sumKicker.textContent = mw >= 0 ? `Match over · best of ${match.bestOf}` : `Game ${record.n} · best of ${match.bestOf}`;
+      els.sumTitle.textContent = mw >= 0
+        ? `${playerLabel(mw)} wins the match`
+        : record.winner === null ? `Game ${record.n} drawn` : `${playerLabel(record.winner)} wins game ${record.n}`;
+      els.sumScore.textContent = `${playerLabel(0)}  ${match.wins[0]} – ${match.wins[1]}  ${playerLabel(1)}`;
+    } else {
+      els.sumKicker.textContent = 'Game over';
+      els.sumTitle.textContent = record.winner === null ? 'Draw' : `${playerLabel(record.winner)} wins`;
+      els.sumScore.textContent = '';
+    }
+
+    els.sumStatsTitle.textContent = isMatch() ? `Game ${record.n}` : 'This game';
+    els.sumMeta.textContent = `${record.rounds} round${record.rounds === 1 ? '' : 's'} · ${fmtDur(sum(st.used))} played`;
+
+    const avg = i => (st.turns[i].length ? fmtDur(sum(st.turns[i]) / st.turns[i].length) : '–');
+    const longest = i => (st.turns[i].length ? fmtDur(Math.max(...st.turns[i])) : '–');
+    const rows = [
+      ['Time used', i => fmtDur(st.used[i])],
+      ['Turns', i => String(st.turns[i].length)],
+      ['Avg turn', avg],
+      ['Longest turn', longest],
+      ['Timeouts', i => String(st.timeouts[i])],
+    ];
+    els.sumStats.innerHTML = `
+      <colgroup><col class="label"><col><col></colgroup>
+      <thead><tr><th></th>${[0, 1].map(i =>
+        `<th><span class="dot" style="background:${playerColor(i)}"></span>${esc(playerLabel(i))}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(([label, f]) => `<tr><th>${label}</th><td>${f(0)}</td><td>${f(1)}</td></tr>`).join('')}</tbody>`;
+
+    els.sumGamesCard.hidden = !isMatch();
+    if (isMatch()) {
+      els.sumGames.innerHTML = match.games.map(g => `
+        <li>
+          <span class="g-num">Game ${g.n}</span>
+          <span class="g-res">${g.winner === null ? 'Draw' : `${g.winner !== null ? `<span class="dot" style="background:${playerColor(g.winner)}"></span>` : ''}${esc(playerLabel(g.winner))}`}</span>
+          <span class="g-meta">${g.rounds} rds · ${fmtDur(sum(g.stats.used))}</span>
+        </li>`).join('');
+    }
+
+    if (!isMatch()) {
+      els.sumNext.textContent = 'Play again';
+      els.sumDone.textContent = 'Back to setup';
+    } else if (mw >= 0) {
+      els.sumNext.textContent = 'New match';
+      els.sumDone.textContent = 'Back to setup';
+    } else {
+      els.sumNext.textContent = `Start game ${match.games.length + 1}`;
+      els.sumDone.textContent = 'End match';
+    }
+  }
+
+  els.sumNext.addEventListener('click', () => {
+    if (!match) return;
+    initAudio();
+    requestWakeLock();
+    if (!isMatch() || matchWinner() >= 0) newMatch();
+    startGame();
+  });
+  els.sumDone.addEventListener('click', async () => {
+    if (isMatch() && matchWinner() < 0) {
+      if (!(await confirmDialog('End this match and go back to setup?', 'End match'))) return;
+    }
+    leaveToSetup();
+  });
 
   // ---------------------------------------------------------------------------
   // Clock events
@@ -761,28 +1064,37 @@
     else if (wasRunning && game) setPaused(false);
   }
 
-  els.btnExit.addEventListener('click', () =>
-    askThenRun('End this game and go back to setup?', 'End game', stopClock));
-  els.btnReset.addEventListener('click', () =>
-    askThenRun('Restart from turn 1?', 'Restart', () => {
-      newGame();
-      els.clock.classList.remove('paused');
-      render();
-    }));
+  const exitMessage = () => (isMatch() ? 'End this match and go back to setup?' : 'End this game and go back to setup?');
 
-  // Android back button / gesture: ask instead of leaving the game.
-  window.addEventListener('popstate', () => {
+  els.btnExit.addEventListener('click', () => askThenRun(exitMessage(), 'End', leaveToSetup));
+
+  els.btnFinish.addEventListener('click', async () => {
+    if (!game || dialogOpen()) return;
+    const wasRunning = !game.paused;
+    setPaused(true);
+    const r = await resultDialog();
     if (!game) return;
+    if (r === 0 || r === 1) finishGame(r);
+    else if (r === 'draw') finishGame(null);
+    else if (r === 'restart') {
+      if (await confirmDialog('Restart this game from the beginning? It won’t count as a result.', 'Restart')) startGame();
+      else if (wasRunning && game) setPaused(false);
+    } else if (wasRunning) setPaused(false);
+  });
+
+  // Android back button / gesture: ask instead of leaving the match.
+  window.addEventListener('popstate', () => {
+    if (!match) return;
     history.pushState({ clock: true }, '');
-    if (els.confirm.hidden) {
-      askThenRun('End this game and go back to setup?', 'End game', stopClock);
-    }
+    if (dialogOpen()) return;
+    if (game) askThenRun(exitMessage(), 'End', leaveToSetup);
+    else els.sumDone.click();
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!game) return;
+    if (!match) return;
     if (document.visibilityState === 'hidden') {
-      if (game.active !== null) setPaused(true);
+      if (game && game.active !== null) setPaused(true);
     } else {
       requestWakeLock();
     }
@@ -790,7 +1102,7 @@
 
   // Space / Enter on a keyboard taps the active half (handy when testing on a computer).
   document.addEventListener('keydown', e => {
-    if (!game || !els.confirm.hidden) return;
+    if (!game || dialogOpen()) return;
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       onHalfTap(game.active === null ? 0 : game.active);
@@ -799,7 +1111,7 @@
     }
   });
 
-  els.go.addEventListener('click', startClock);
+  els.go.addEventListener('click', startMatch);
 
   // ---------------------------------------------------------------------------
   // Boot

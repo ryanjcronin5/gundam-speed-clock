@@ -9,7 +9,14 @@ A two-player phase clock for Gundam TCG speed games. It installs on your phone l
 3. **Who goes first:** that player taps their half.
 4. **Tap your half** to end the current phase. Tapping during the last phase ends your turn and starts your opponent's clock.
 5. **Timer hits 0:** play moves on to the next phase automatically. In the last phase, it passes the turn.
-6. **Middle strip:** ✕ exit · ↶ undo last tap · turn counter · ❚❚ pause · ⟳ restart.
+6. **Middle strip:** ✕ exit · ↶ undo last tap · round counter (+ match info) · ❚❚ pause · 🏁 end game.
+7. **End game (🏁):** pick the winner (or a draw) to see the **summary**. It shows each player's time used, number of turns, average and longest turn, and timeouts, plus the rounds played. You can also restart the current game from here.
+
+**Rounds:** a round is one turn each. The counter goes up when the player who went first starts their next turn.
+
+**Match mode** (setup → Match):
+- **Best of 1 / 3 / 5:** the strip shows `Game 2 · 1–0`. Draws don't count towards winning, and the match ends once someone has enough wins.
+- **Match time limit** (optional, in minutes): one clock for the whole match. It keeps running between games because shuffling time counts, and only stops while the game is paused. At 0 it sounds an alarm and counts overtime (`Time +1:12`) so you can finish with extra turns.
 
 Details:
 - Only the active player's half responds. Taps within 0.4 s of each other are ignored, so a double-tap can't skip a phase.
