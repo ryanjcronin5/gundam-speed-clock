@@ -1,4 +1,4 @@
-# Speed Clock: Gundam TCG phase timer
+# Gundam Speed Clock: Gundam TCG phase timer
 
 A two-player phase clock for Gundam TCG speed games. It installs on your phone like an app (PWA), works offline and keeps the screen awake.
 
